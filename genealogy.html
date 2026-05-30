@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Соса-Страдоница: полная таблица 21×32</title>
+    <style>
+        * {
+            user-select: none;
+        }
+        body {
+            background: #2c3e2f;
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            font-family: 'Segoe UI', monospace;
+        }
+        .container {
+            background: #3b4e3a;
+            padding: 20px;
+            border-radius: 24px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            overflow-x: auto;
+        }
+        table {
+            border-collapse: collapse;
+            background-color: #fff9ef;
+            cursor: pointer;
+        }
+        td {
+            width: 32px;
+            height: 32px;
+            text-align: center;
+            border: 1px solid #aaadaa;
+            font-size: 12px;
+            font-weight: bold;
+            transition: 0.05s linear;
+        }
+        td:hover {
+            filter: brightness(0.94);
+            transform: scale(1.02);
+            box-shadow: inset 0 0 0 2px #e67e22;
+        }
+        .empty {
+            background-color: #f0ede3;
+            color: #bbb;
+        }
+        .tooltip {
+            position: fixed;
+            background: #1e2a1c;
+            color: #ffefc0;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-family: 'Segoe UI', sans-serif;
+            border: 1px solid #e67e22;
+            pointer-events: none;
+            z-index: 1000;
+            white-space: nowrap;
+            box-shadow: 2px 2px 8px black;
+        }
+        h3 {
+            text-align: center;
+            color: #efe6c9;
+            margin: 0 0 12px 0;
+        }
+        .status {
+            background: #1e2a1c;
+            padding: 4px 12px;
+            border-radius: 20px;
+            color: #aaffaa;
+            font-family: monospace;
+            font-size: 11px;
+            margin-bottom: 12px;
+            display: inline-block;
+        }
+        .note {
+            text-align: center;
+            margin-top: 12px;
+            font-size: 12px;
+            color: #ddd;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h3>🌳 Соса–Страдоница · полная таблица 21 строка × 32 столбца</h3>
+    <div><span class="status">⚡ клик по ячейке → меню добавления предков (глубина 1…5)</span></div>
+    <table id="treeTable"> </table>
+    <div class="note">
+        📌 <strong>Старт:</strong> только ребёнок (1).<br>
+        📌 Клик на ребёнке → добавить отца (2) или мать (3).<br>
+        📌 Клик на любом предке (≥2) → добавить его отца/мать + цепочку предков (глубина 1-5).<br>
+        🟢 Занятые ячейки не перезаписываются.<br>
+        🧩 Пустые строки (6–20) отображаются, но пока не используются.
+    </div>
+</div>
+
+<script>
+    const TOTAL_ROWS = 21;     // полная высота таблицы
+    const GENERATION_ROWS = 6; // строки, занятые предками (0..5)
+    const COLS = 32;
+    let grid = Array(TOTAL_ROWS).fill().map(() => Array(COLS).fill(null));
+    
+    // Старт: только ребёнок (1) в (0,0)
+    grid[0][0] = 1;
+    
+    // ---------- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ----------
+    function findCoords(num) {
+        for (let r = 0; r < TOTAL_ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+                if (grid[r][c] === num) return { row: r, col: c };
+            }
+        }
+        return null;
+    }
+    
+    // Абсолютные координаты для номера (только для поколений 0..5)
+    function getAbsoluteCoords(num) {
+        if (num === 1) return { row: 0, col: 0 };
+        let level = Math.floor(Math.log2(num));
+        if (level > 5) level = 5;
+        const parentsAtLevel = Math.pow(2, level);
+        const index = num - parentsAtLevel;
+        const zoneWidth = Math.pow(2, 5 - level);
+        const col = index * zoneWidth;
+        return { row: level, col: col };
+    }
+    
+    function tryAddNumber(num) {
+        if (num < 1 || num > 63) return false;
+        if (findCoords(num) !== null) return false;
+        const { row, col } = getAbsoluteCoords(num);
+        if (row >= GENERATION_ROWS || col >= COLS) return false;
+        if (grid[row][col] === null) {
+            grid[row][col] = num;
+            return true;
+        }
+        return false;
+    }
+    
+    function addLine(startNumber, direction, depth) {
+        if (depth < 1 || depth > 5) return 0;
+        let added = 0;
+        let current = startNumber;
+        for (let i = 0; i < depth; i++) {
+            let next = (direction === 'father') ? current * 2 : current * 2 + 1;
+            if (next > 63) break;
+            if (tryAddNumber(next)) added++;
+            current = next;
+        }
+        return added;
+    }
+    
+    // ---------- ПОДСКАЗКИ ----------
+    function getRelationChain(num) {
+        if (num === 1) return [];
+        let chain = [];
+        let n = num;
+        while (n > 1) {
+            if (n % 2 === 0) {
+                chain.push("отец");
+                n = n / 2;
+            } else {
+                chain.push("мать");
+                n = (n - 1) / 2;
+            }
+        }
+        return chain.reverse();
+    }
+    
+    const relationMap = {
+        "отец": "Отец",
+        "мать": "Мать",
+        "отец,отец": "Дед (по отцу)",
+        "отец,мать": "Бабка (по отцу)",
+        "мать,отец": "Дед (по матери)",
+        "мать,мать": "Бабка (по матери)",
+        "отец,отец,отец": "Прадед (по отцу)",
+        "отец,отец,мать": "Прабабка (по отцу)",
+        "отец,мать,отец": "Прадед (по матери отца)",
+        "отец,мать,мать": "Прабабка (по матери отца)",
+        "мать,отец,отец": "Прадед (по отцу матери)",
+        "мать,отец,мать": "Прабабка (по отцу матери)",
+        "мать,мать,отец": "Прадед (по матери матери)",
+        "мать,мать,мать": "Прабабка (по матери матери)"
+    };
+    
+    function getRelationDescription(num) {
+        if (num === 1) return "👶 Ребёнок (сам/сама)";
+        const chain = getRelationChain(num);
+        const key = chain.join(",");
+        if (relationMap[key]) return relationMap[key];
+        if (chain.length === 1) return chain[0] === "отец" ? "Отец" : "Мать";
+        return chain.join(" → ");
+    }
+    
+    function getBgColor(num) {
+        if (!num) return "#f0ede3";
+        if (num === 1) return "#e0e0e0";
+        let n = num;
+        while (n < 32) n = n * 2;
+        const hue = (n * 23) % 360;
+        return `hsl(${hue}, 55%, 78%)`;
+    }
+    
+    // ---------- ОТРИСОВКА И МЕНЮ ----------
+    const table = document.getElementById('treeTable');
+    let tooltipDiv = null;
+    let activeMenu = null;
+    
+    function showTooltip(text, x, y) {
+        if (tooltipDiv) tooltipDiv.remove();
+        tooltipDiv = document.createElement('div');
+        tooltipDiv.className = 'tooltip';
+        tooltipDiv.textContent = text;
+        document.body.appendChild(tooltipDiv);
+        tooltipDiv.style.left = (x + 12) + 'px';
+        tooltipDiv.style.top = (y - 28) + 'px';
+    }
+    
+    function hideTooltip() {
+        if (tooltipDiv) {
+            tooltipDiv.remove();
+            tooltipDiv = null;
+        }
+    }
+    
+    function closeMenu() {
+        if (activeMenu) {
+            activeMenu.remove();
+            activeMenu = null;
+        }
+    }
+    
+    function showAddMenu(x, y, personNumber) {
+        closeMenu();
+        
+        if (personNumber === 1) {
+            const menu = document.createElement('div');
+            menu.style.position = 'fixed';
+            menu.style.left = x + 'px';
+            menu.style.top = y + 'px';
+            menu.style.backgroundColor = '#1e2a1c';
+            menu.style.border = '2px solid #e67e22';
+            menu.style.borderRadius = '16px';
+            menu.style.padding = '8px 0';
+            menu.style.zIndex = 10000;
+            menu.style.minWidth = '220px';
+            
+            const title = document.createElement('div');
+            title.innerText = `Ребёнок (1) — добавить родителя`;
+            title.style.padding = '6px 12px';
+            title.style.color = '#ffde9e';
+            title.style.borderBottom = '1px solid #e67e22';
+            menu.appendChild(title);
+            
+            const addFather = document.createElement('div');
+            addFather.innerText = '👨 Добавить отца (2)';
+            addFather.style.padding = '8px 12px';
+            addFather.style.color = '#ffefc0';
+            addFather.style.cursor = 'pointer';
+            addFather.onmouseenter = () => addFather.style.backgroundColor = '#5a794b';
+            addFather.onmouseleave = () => addFather.style.backgroundColor = 'transparent';
+            addFather.onclick = () => {
+                tryAddNumber(2);
+                redrawTableFromGrid();
+                closeMenu();
+            };
+            menu.appendChild(addFather);
+            
+            const addMother = document.createElement('div');
+            addMother.innerText = '👩 Добавить мать (3)';
+            addMother.style.padding = '8px 12px';
+            addMother.style.color = '#ffefc0';
+            addMother.style.cursor = 'pointer';
+            addMother.onmouseenter = () => addMother.style.backgroundColor = '#5a794b';
+            addMother.onmouseleave = () => addMother.style.backgroundColor = 'transparent';
+            addMother.onclick = () => {
+                tryAddNumber(3);
+                redrawTableFromGrid();
+                closeMenu();
+            };
+            menu.appendChild(addMother);
+            
+            const cancel = document.createElement('div');
+            cancel.innerText = '❌ Отмена';
+            cancel.style.padding = '8px 12px';
+            cancel.style.color = '#ffaa88';
+            cancel.style.cursor = 'pointer';
+            cancel.style.textAlign = 'center';
+            cancel.onclick = () => closeMenu();
+            menu.appendChild(cancel);
+            
+            document.body.appendChild(menu);
+            activeMenu = menu;
+            
+            const closeHandler = (e) => {
+                if (activeMenu && !activeMenu.contains(e.target)) {
+                    closeMenu();
+                    document.removeEventListener('click', closeHandler);
+                }
+            };
+            setTimeout(() => document.addEventListener('click', closeHandler), 20);
+            return;
+        }
+        
+        // Меню для предков (номер ≥2)
+        const menu = document.createElement('div');
+        menu.style.position = 'fixed';
+        menu.style.left = x + 'px';
+        menu.style.top = y + 'px';
+        menu.style.backgroundColor = '#1e2a1c';
+        menu.style.border = '2px solid #e67e22';
+        menu.style.borderRadius = '16px';
+        menu.style.padding = '8px 0';
+        menu.style.zIndex = 10000;
+        menu.style.minWidth = '280px';
+        
+        const title = document.createElement('div');
+        title.innerText = `Для ${personNumber} (${getRelationDescription(personNumber)})`;
+        title.style.padding = '6px 12px';
+        title.style.color = '#ffde9e';
+        title.style.borderBottom = '1px solid #e67e22';
+        menu.appendChild(title);
+        
+        function addOption(label, direction) {
+            const wrapper = document.createElement('div');
+            wrapper.style.padding = '8px 12px';
+            wrapper.style.borderBottom = '1px solid #5a794b';
+            
+            const labelSpan = document.createElement('span');
+            labelSpan.innerText = label;
+            labelSpan.style.color = '#ffefc0';
+            labelSpan.style.display = 'inline-block';
+            labelSpan.style.width = '150px';
+            
+            const select = document.createElement('select');
+            for (let i = 1; i <= 5; i++) {
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.innerText = `${i} поколение(й)`;
+                select.appendChild(opt);
+            }
+            select.value = 2;
+            select.style.margin = '0 8px';
+            select.style.backgroundColor = '#2c3e2f';
+            select.style.color = 'white';
+            select.style.border = '1px solid #e67e22';
+            select.style.borderRadius = '8px';
+            
+            const btn = document.createElement('button');
+            btn.innerText = '➕ Добавить';
+            btn.style.background = '#e67e22';
+            btn.style.border = 'none';
+            btn.style.color = 'white';
+            btn.style.borderRadius = '16px';
+            btn.style.padding = '4px 12px';
+            btn.style.cursor = 'pointer';
+            btn.onclick = () => {
+                const depth = parseInt(select.value, 10);
+                addLine(personNumber, direction, depth);
+                redrawTableFromGrid();
+                closeMenu();
+            };
+            
+            wrapper.appendChild(labelSpan);
+            wrapper.appendChild(select);
+            wrapper.appendChild(btn);
+            menu.appendChild(wrapper);
+        }
+        
+        addOption('👨 Добавить ОТЦА + N предков', 'father');
+        addOption('👩 Добавить МАТЬ + N предков', 'mother');
+        
+        const cancel = document.createElement('div');
+        cancel.innerText = '❌ Отмена';
+        cancel.style.padding = '8px 12px';
+        cancel.style.color = '#ffaa88';
+        cancel.style.cursor = 'pointer';
+        cancel.style.textAlign = 'center';
+        cancel.onclick = () => closeMenu();
+        menu.appendChild(cancel);
+        
+        document.body.appendChild(menu);
+        activeMenu = menu;
+        
+        const closeHandler = (e) => {
+            if (activeMenu && !activeMenu.contains(e.target)) {
+                closeMenu();
+                document.removeEventListener('click', closeHandler);
+            }
+        };
+        setTimeout(() => document.addEventListener('click', closeHandler), 20);
+    }
+    
+    function redrawTableFromGrid() {
+        while (table.firstChild) table.removeChild(table.firstChild);
+        for (let r = 0; r < TOTAL_ROWS; r++) {
+            const tr = document.createElement('tr');
+            for (let c = 0; c < COLS; c++) {
+                const td = document.createElement('td');
+                const val = grid[r][c];
+                if (val !== null) {
+                    td.textContent = val;
+                    td.style.backgroundColor = getBgColor(val);
+                    td.addEventListener('mouseenter', (e) => showTooltip(getRelationDescription(val), e.clientX, e.clientY));
+                    td.addEventListener('mousemove', (e) => {
+                        if (tooltipDiv) {
+                            tooltipDiv.style.left = (e.clientX + 12) + 'px';
+                            tooltipDiv.style.top = (e.clientY - 28) + 'px';
+                        }
+                    });
+                    td.addEventListener('mouseleave', hideTooltip);
+                    td.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        showAddMenu(e.clientX, e.clientY, val);
+                    });
+                } else {
+                    td.textContent = '·';
+                    td.classList.add('empty');
+                    td.style.backgroundColor = "#f0ede3";
+                }
+                tr.appendChild(td);
+            }
+            table.appendChild(tr);
+        }
+    }
+    
+    redrawTableFromGrid();
+</script>
+</body>
+</html>
